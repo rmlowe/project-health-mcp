@@ -2,6 +2,8 @@
 
 Read-only Cloudflare Worker reporting deployment health, collection freshness and recovery evidence. Supported projects are **Roman Mission Monitor** and **Home Climate Dashboard**. No database, scheduler, dashboard or automatic remediation.
 
+[MCP Worker Kit](https://github.com/rmlowe/mcp-worker-kit) handles incoming MCP requests, authentication, origin checks and response headers. Project Health registers the tool and manages outbound requests to GitHub, Pages and Home Climate. The Home Climate service token is used only for the outbound collection check.
+
 ## Tool
 
 `get_project_health({ "project": "roman-mission-monitor" })` (project may be omitted).
@@ -46,8 +48,12 @@ Then `npm run dev`; use `http://localhost:8787/mcp` with that bearer token.
 
 ## Deploy
 
+For the existing Worker, run `npm ci`, `npm test` and `npm run deploy`. Keep the checked-in Access and Home Climate variables, the `global_fetch_strictly_public` flag and the deployed secrets. Verify both projects through the connector afterwards.
+
+### First deployment in a new account
+
 1. Merge and deploy the [companion Roman health endpoint](https://github.com/rmlowe/roman-mission-monitor/pull/7). Verify its JSON matches the collection snapshot shipped with the site.
-2. Run `npm ci`, `npx wrangler login`, then `npm run deploy`. Committed configuration deliberately disables `/mcp` (404).
+2. Replace the account-specific `vars` in `wrangler.jsonc` with `{"MCP_AUTH_MODE": "disabled"}` for initial setup. Run `npm ci`, `npx wrangler login`, then `npm run deploy`. The endpoint returns 404 in disabled mode.
 3. Protect **all traffic** to `project-health-mcp` with Cloudflare Access and the existing approved-user policy. Enable Managed OAuth on this new application with the same client redirect URLs as TfL/Last.fm.
 4. Replace `vars` in `wrangler.jsonc` with:
 
@@ -60,7 +66,8 @@ Then `npm run dev`; use `http://localhost:8787/mcp` with that bearer token.
 ```
 
 5. Optionally set a dedicated GitHub token using `npx wrangler secret put GITHUB_TOKEN`. Use a fine-grained token limited to `rmlowe/roman-mission-monitor`, **Actions: read** and **Contents: read** (plus mandatory metadata). No writes are needed. Public evidence works without a token, but up to 23 HTTP requests per check (22 to GitHub) can exhaust the shared unauthenticated allowance quickly. A token is recommended for routine use. Never commit it or paste it into chat.
-6. Run `npm run deploy` again. Add `https://project-health-mcp.<your-workers-subdomain>.workers.dev/mcp` to your client with OAuth.
+6. For Home Climate, configure the endpoint and service client ID described above and set `HOME_CLIMATE_ACCESS_CLIENT_SECRET` as a Worker secret.
+7. Run `npm run deploy` again. Add `https://project-health-mcp.<your-workers-subdomain>.workers.dev/mcp` to your client with OAuth.
 
 The team domain and audience are non-secret; commit the configuration after setup. Preview URLs and observability are disabled. Access assertions are cryptographically verified against the configured issuer/audience; no shared-token fallback in Access mode. Missing/invalid configuration fails closed.
 
